@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { RequestHandler, Router } from 'express';
 import { Response } from '$typings/response';
 import {
   AlbumModel,
@@ -166,82 +166,365 @@ const serializePhoto = (photo: any) => ({
   image: processImageObj(photo.image.get()),
 });
 
-albumsRouter
-  .route('/')
-  .post<{}, Response<{}>, PostAlbumsReq>(auth, async (req, res, next) => {
-    const { photos, subArea, mainArea, date } = req.body || {};
-    const { imageList, errorType } = await validateAlbumReq(req.body);
-    if (errorType) {
+export const handleCreateAlbum: RequestHandler<{}, Response<{ albumId: string }>, PostAlbumsReq> = async (
+  req,
+  res,
+  next
+) => {
+  const { photos, subArea, mainArea, date } = req.body || {};
+  const { imageList, errorType } = await validateAlbumReq(req.body);
+  if (errorType) {
+    next({
+      type: errorType,
+      extraInfo: JSON.stringify(req.body),
+    } as BrandoError);
+    return;
+  }
+
+  const album = await Album.create({ subArea, mainArea, date });
+
+  for (let i = 0; i < photos.length; i++) {
+    const photo = photos[i];
+    const { isPost, title, description } = photo;
+    const photoModel = await Photo.create({
+      title,
+      description,
+      isPost,
+      sort: i,
+    });
+    await (photoModel as any).setImage(imageList[i]);
+    await (album as any).addPhoto(photoModel);
+  }
+
+  res.send(wrapRes({ albumId: album.get().id! }));
+};
+
+export const handleListAlbums: RequestHandler = async (req, res) => {
+  const query = req.query as Record<string, unknown>;
+  const albumModels = await Album.findAll({
+    ...buildAlbumListQueryOptions(query, {
+      withDateRange: true,
+      withKeywordQuery: true,
+    }),
+    include: {
+      model: Photo,
+      as: 'photos',
+      separate: true,
+      order: [['sort', 'ASC']],
+      include: [
+        {
+          model: Image,
+          as: 'image',
+        },
+      ],
+    },
+  });
+  const total = await Album.count(
+    buildAlbumListCountOptions(query, {
+      withDateRange: true,
+      withKeywordQuery: true,
+    })
+  );
+
+  const albums: GetAlbumsRes['albums'] = albumModels.map((albumModel) => {
+    const album = albumModel.get() as any;
+    return {
+      ...album,
+      photos: album.photos.map(serializePhoto),
+    };
+  });
+
+  res.send(
+    wrapRes<GetAlbumsRes>({
+      albums,
+      total,
+    })
+  );
+};
+
+export const handleUpdateAlbum: RequestHandler<
+  { albumId: string },
+  Response<{}>,
+  PostAlbumsReq
+> = async (req, res, next) => {
+  if (!req.params.albumId) {
+    next({
+      type: ErrorType.InvalidParams,
+      extraInfo: "Can't find albumId in params",
+    } as BrandoError);
+    return;
+  }
+
+  const albumModel = await Album.findOne({
+    where: {
+      id: req.params.albumId,
+    },
+    include: {
+      model: Photo,
+      as: 'photos',
+      separate: true,
+      order: [['sort', 'ASC']],
+    },
+  });
+
+  if (!albumModel) {
+    next({
+      type: ErrorType.AlbumNotFound,
+      extraInfo: `Can't find target album: ${req.params.albumId}`,
+    } as BrandoError);
+    return;
+  }
+
+  const { photos, subArea, mainArea, date } = req.body || {};
+  const { imageList, errorType } = await validateAlbumReq(req.body);
+  if (errorType) {
+    next({
+      type: errorType,
+      extraInfo: JSON.stringify(req.body),
+    } as BrandoError);
+    return;
+  }
+
+  await albumModel.update({
+    subArea,
+    mainArea,
+    date,
+  });
+
+  const currentPhotos = (albumModel.get() as any).photos || [];
+  for (const photo of currentPhotos) {
+    await photo.destroy();
+  }
+
+  for (let i = 0; i < photos.length; i++) {
+    const photo = photos[i];
+    const { isPost, title, description } = photo;
+    const photoModel = await Photo.create({
+      title,
+      description,
+      isPost,
+      sort: i,
+    });
+    await (photoModel as any).setImage(imageList[i]);
+    await (albumModel as any).addPhoto(photoModel);
+  }
+
+  res.send(wrapRes({}));
+};
+
+export const handleGetAlbum: RequestHandler<
+  { albumId: string },
+  Response<GetSingleAlbumRes>
+> = async (req, res, next) => {
+  if (!req.params.albumId) {
+    next({
+      type: ErrorType.InvalidParams,
+      extraInfo: "Can't find albumId in params",
+    } as BrandoError);
+    return;
+  }
+  const albumModel = await Album.findOne({
+    where: {
+      id: req.params.albumId,
+    },
+    include: {
+      model: Photo,
+      as: 'photos',
+      separate: true,
+      order: [['sort', 'ASC']],
+      include: [
+        {
+          model: Image,
+          as: 'image',
+        },
+      ],
+    },
+  });
+
+  if (!albumModel) {
+    next({
+      type: ErrorType.AlbumNotFound,
+      extraInfo: `Can't find target album: ${req.params.albumId}`,
+    } as BrandoError);
+    return;
+  }
+
+  const albumObj = albumModel.get() as any;
+  const album = {
+    ...albumObj,
+    photos: albumObj.photos.map(serializePhoto),
+  } as AlbumRes;
+
+  res.send(
+    wrapRes<GetSingleAlbumRes>({
+      album,
+    })
+  );
+};
+
+export const handleDeleteAlbum: RequestHandler<
+  { albumId: string },
+  Response<{}>
+> = async (req, res, next) => {
+  if (!req.params.albumId) {
+    next({
+      type: ErrorType.InvalidParams,
+      extraInfo: "Can't find albumId in params",
+    } as BrandoError);
+    return;
+  }
+
+  const albumModel = await Album.findOne({
+    where: {
+      id: req.params.albumId,
+    },
+    include: {
+      model: Photo,
+      as: 'photos',
+    },
+  });
+
+  if (!albumModel) {
+    next({
+      type: ErrorType.AlbumNotFound,
+      extraInfo: `Can't find target album: ${req.params.albumId}`,
+    } as BrandoError);
+    return;
+  }
+
+  const albumObj = albumModel.get() as any;
+  for (const photo of albumObj.photos || []) {
+    await photo.destroy();
+  }
+  await albumModel.destroy();
+
+  res.send(wrapRes({}));
+};
+
+export const handleAppendAlbumPhotos: RequestHandler<
+  { albumId: string },
+  Response<GetSingleAlbumRes>,
+  {
+    photos?: Array<{
+      imageId: string;
+      title: string;
+      description?: string;
+      isPost?: boolean;
+    }>;
+  }
+> = async (req, res, next) => {
+  const albumId = req.params.albumId;
+  const rawPhotos = req.body?.photos;
+  if (!albumId || !isArray(rawPhotos) || rawPhotos.length === 0) {
+    next({
+      type: ErrorType.InvalidParams,
+      extraInfo: 'photos must be a non-empty array',
+    } as BrandoError);
+    return;
+  }
+
+  const albumModel = await Album.findOne({
+    where: { id: albumId },
+    include: {
+      model: Photo,
+      as: 'photos',
+      separate: true,
+      order: [['sort', 'ASC']],
+    },
+  });
+
+  if (!albumModel) {
+    next({
+      type: ErrorType.AlbumNotFound,
+      extraInfo: `Can't find target album: ${albumId}`,
+    } as BrandoError);
+    return;
+  }
+
+  const imageList: Image[] = [];
+  let newHasPost = false;
+
+  for (const photo of rawPhotos) {
+    if (!isObject(photo) || !isString(photo.imageId) || !isString(photo.title)) {
       next({
-        type: errorType,
-        extraInfo: JSON.stringify(req.body),
+        type: ErrorType.InvalidParams,
+        extraInfo: JSON.stringify(photo),
       } as BrandoError);
       return;
     }
-
-    const album = await Album.create({ subArea, mainArea, date });
-
-    for (let i = 0; i < photos.length; i++) {
-      const photo = photos[i];
-      const { isPost, title, description } = photo;
-      const photoModel = await Photo.create({
-        title,
-        description,
-        isPost,
-        sort: i,
-      });
-      await (photoModel as any).setImage(imageList[i]);
-      await (album as any).addPhoto(photoModel);
+    if (photo.description !== undefined && !isString(photo.description)) {
+      next({
+        type: ErrorType.InvalidParams,
+        extraInfo: 'photo.description must be a string',
+      } as BrandoError);
+      return;
+    }
+    if (photo.isPost !== undefined && !isBoolean(photo.isPost)) {
+      next({
+        type: ErrorType.InvalidParams,
+        extraInfo: 'photo.isPost must be a boolean',
+      } as BrandoError);
+      return;
+    }
+    if (photo.isPost && newHasPost) {
+      next({
+        type: ErrorType.InvalidParams,
+        extraInfo: 'Only one cover photo (isPost=true) is allowed',
+      } as BrandoError);
+      return;
+    }
+    if (photo.isPost) {
+      newHasPost = true;
     }
 
-    res.send(wrapRes({}));
-  })
-  .get(auth, async (req, res, next) => {
-    const query = req.query as Record<string, unknown>;
-    const albumModels = await Album.findAll({
-      ...buildAlbumListQueryOptions(query, {
-        withDateRange: true,
-        withKeywordQuery: true,
-      }),
-      include: {
-        model: Photo,
-        as: 'photos',
-        separate: true,
-        order: [['sort', 'ASC']],
-        include: [
-          {
-            model: Image,
-            as: 'image',
-          },
-        ],
-      },
-    });
-    const total = await Album.count(
-      buildAlbumListCountOptions(query, {
-        withDateRange: true,
-        withKeywordQuery: true,
-      })
-    );
+    const image = await Image.findOne({ where: { id: photo.imageId } });
+    if (!image) {
+      next({
+        type: ErrorType.ImageNotFound,
+        extraInfo: `Image not found: ${photo.imageId}`,
+      } as BrandoError);
+      return;
+    }
+    imageList.push(image);
+  }
 
-    const albums: GetAlbumsRes['albums'] = albumModels.map((albumModel) => {
-      const album = albumModel.get() as any;
-      return {
-        ...album,
-        photos: album.photos.map(serializePhoto),
-      };
-    });
+  const existingPhotos = ((albumModel.get() as any).photos || []) as any[];
+  const baseSort = existingPhotos.reduce(
+    (max, item) => Math.max(max, Number(item.sort ?? -1)),
+    -1
+  );
 
-    res.send(
-      wrapRes<GetAlbumsRes>({
-        albums,
-        total,
-      })
-    );
-  });
+  if (newHasPost) {
+    for (const existing of existingPhotos) {
+      if (existing.isPost) {
+        await existing.update({ isPost: false });
+      }
+    }
+  }
+
+  for (let i = 0; i < rawPhotos.length; i++) {
+    const p = rawPhotos[i];
+    const photoModel = await Photo.create({
+      title: p.title,
+      description: p.description ?? '',
+      isPost: Boolean(p.isPost),
+      sort: baseSort + 1 + i,
+    });
+    await (photoModel as any).setImage(imageList[i]);
+    await (albumModel as any).addPhoto(photoModel);
+  }
+
+  await handleGetAlbum(req, res, next);
+};
+
+albumsRouter
+  .route('/')
+  .post(auth, handleCreateAlbum)
+  .get(auth, handleListAlbums);
 
 albumsRouter
   .route('/meta')
-  .get<{}, Response<GetAlbumsMetaRes>>(async (req, res, next) => {
+  .get<{}, Response<GetAlbumsMetaRes>>(async (req, res) => {
     const albumModels = await Album.findAll({
       ...buildAlbumListQueryOptions(req.query as Record<string, unknown>),
       include: {
@@ -280,154 +563,6 @@ albumsRouter
 
 albumsRouter
   .route('/:albumId')
-  .put<{ albumId: string }, Response<{}>, PostAlbumsReq>(
-    auth,
-    async (req, res, next) => {
-      if (!req.params.albumId) {
-        next({
-          type: ErrorType.InvalidParams,
-          extraInfo: "Can't find albumId in params",
-        } as BrandoError);
-        return;
-      }
-
-      const albumModel = await Album.findOne({
-        where: {
-          id: req.params.albumId,
-        },
-        include: {
-          model: Photo,
-          as: 'photos',
-          separate: true,
-          order: [['sort', 'ASC']],
-        },
-      });
-
-      if (!albumModel) {
-        next({
-          type: ErrorType.AlbumNotFound,
-          extraInfo: `Can't find target album: ${req.params.albumId}`,
-        } as BrandoError);
-        return;
-      }
-
-      const { photos, subArea, mainArea, date } = req.body || {};
-      const { imageList, errorType } = await validateAlbumReq(req.body);
-      if (errorType) {
-        next({
-          type: errorType,
-          extraInfo: JSON.stringify(req.body),
-        } as BrandoError);
-        return;
-      }
-
-      await albumModel.update({
-        subArea,
-        mainArea,
-        date,
-      });
-
-      const currentPhotos = (albumModel.get() as any).photos || [];
-      for (const photo of currentPhotos) {
-        await photo.destroy();
-      }
-
-      for (let i = 0; i < photos.length; i++) {
-        const photo = photos[i];
-        const { isPost, title, description } = photo;
-        const photoModel = await Photo.create({
-          title,
-          description,
-          isPost,
-          sort: i,
-        });
-        await (photoModel as any).setImage(imageList[i]);
-        await (albumModel as any).addPhoto(photoModel);
-      }
-
-      res.send(wrapRes({}));
-    }
-  )
-  .get<{ albumId: string }, Response<GetSingleAlbumRes>, {}>(
-    async (req, res, next) => {
-      if (!req.params.albumId) {
-        next({
-          type: ErrorType.InvalidParams,
-          extraInfo: "Can't find albumId in params",
-        } as BrandoError);
-        return;
-      }
-      const albumModel = await Album.findOne({
-        where: {
-          id: req.params.albumId,
-        },
-        include: {
-          model: Photo,
-          as: 'photos',
-          separate: true,
-          order: [['sort', 'ASC']],
-          include: [
-            {
-              model: Image,
-              as: 'image',
-            },
-          ],
-        },
-      });
-
-      if (!albumModel) {
-        next({
-          type: ErrorType.AlbumNotFound,
-          extraInfo: `Can't find target album: ${req.params.albumId}`,
-        } as BrandoError);
-        return;
-      }
-
-      const albumObj = albumModel.get() as any;
-      const album = {
-        ...albumObj,
-        photos: albumObj.photos.map(serializePhoto),
-      } as AlbumRes;
-
-      res.send(
-        wrapRes<GetSingleAlbumRes>({
-          album,
-        })
-      );
-    }
-  )
-  .delete<{ albumId: string }, Response<{}>, {}>(auth, async (req, res, next) => {
-    if (!req.params.albumId) {
-      next({
-        type: ErrorType.InvalidParams,
-        extraInfo: "Can't find albumId in params",
-      } as BrandoError);
-      return;
-    }
-
-    const albumModel = await Album.findOne({
-      where: {
-        id: req.params.albumId,
-      },
-      include: {
-        model: Photo,
-        as: 'photos',
-      },
-    });
-
-    if (!albumModel) {
-      next({
-        type: ErrorType.AlbumNotFound,
-        extraInfo: `Can't find target album: ${req.params.albumId}`,
-      } as BrandoError);
-      return;
-    }
-
-    const albumObj = albumModel.get() as any;
-    for (const photo of albumObj.photos || []) {
-      await photo.destroy();
-    }
-    await albumModel.destroy();
-
-    res.send(wrapRes({}));
-  });
+  .put(auth, handleUpdateAlbum)
+  .get(handleGetAlbum)
+  .delete(auth, handleDeleteAlbum);

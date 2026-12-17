@@ -4,8 +4,9 @@ import { Router } from 'express';
 import { ErrorType } from '$consts/errors';
 import { supportImageExt } from './consts';
 import { v4 } from 'uuid';
-import { Image } from '$db/models/image';
+import { Image, processImageObj } from '$db/models/image';
 import { wrapRes } from '$utils';
+import type { RequestHandler } from 'express';
 import { Response } from '$typings/response';
 import multer from 'multer';
 import os from 'os';
@@ -43,11 +44,12 @@ const imagesRouter = Router({ mergeParams: true });
 
 const uploader = multer({ dest: path.resolve(os.tmpdir(), 'brando') });
 
-imagesRouter
-  .route('/')
-  .post<{}, Response<PostImagesRes>, {}>(
-    uploader.single('image'),
-    async (req, res, next) => {
+export const imageUploadMiddleware = uploader.single('image');
+
+export function createUploadImageHandler(options?: {
+  includeImage?: boolean;
+}): RequestHandler {
+  return async (req, res, next) => {
       const file = req.file;
       if (!file) {
         next({
@@ -84,9 +86,13 @@ imagesRouter
       });
 
       if (existImage) {
+        const existing = existImage.get();
         res.send(
-          wrapRes<PostImagesRes>({
-            imageId: existImage.get().id,
+          wrapRes<PostImagesRes & { image?: ImageModel }>({
+            imageId: existing.id,
+            ...(options?.includeImage
+              ? { image: processImageObj(existing) }
+              : {}),
           })
         );
         return;
@@ -215,7 +221,7 @@ imagesRouter
           unlink(path);
         });
 
-        await Image.create({
+        const createdImage = await Image.create({
           id: imageId,
           objectPath: objectPaths.origin!,
           sha256,
@@ -229,8 +235,11 @@ imagesRouter
         });
 
         res.send(
-          wrapRes<PostImagesRes>({
+          wrapRes<PostImagesRes & { image?: ImageModel }>({
             imageId,
+            ...(options?.includeImage
+              ? { image: processImageObj(createdImage.get()) }
+              : {}),
           })
         );
       } catch (e) {
@@ -239,7 +248,11 @@ imagesRouter
           extraInfo: JSON.stringify(e),
         } as BrandoError);
       }
-    }
-  );
+  };
+}
+
+imagesRouter
+  .route('/')
+  .post(imageUploadMiddleware, createUploadImageHandler());
 
 export { imagesRouter };

@@ -11,10 +11,16 @@ export enum ErrorType {
   'DBError' = 'DBError',
   'S3Error' = 'S3Error',
   'NotLogin' = 'NotLogin',
+  'InvalidApiKey' = 'InvalidApiKey',
+  'Forbidden' = 'Forbidden',
+  'ApiKeyNotFound' = 'ApiKeyNotFound',
 }
 
 export const ErrorHttpCode = {
   [ErrorType.NotLogin]: StatusCodes.UNAUTHORIZED,
+  [ErrorType.InvalidApiKey]: StatusCodes.UNAUTHORIZED,
+  [ErrorType.Forbidden]: StatusCodes.FORBIDDEN,
+  [ErrorType.ApiKeyNotFound]: StatusCodes.NOT_FOUND,
   [ErrorType.ServiceInternalError]: StatusCodes.INTERNAL_SERVER_ERROR,
   [ErrorType.ImageNotSupport]: StatusCodes.UNSUPPORTED_MEDIA_TYPE,
   [ErrorType.ImageNotFound]: StatusCodes.NOT_FOUND,
@@ -29,11 +35,14 @@ export const ErrorHttpCode = {
 export const ErrorCode = {
   [ErrorType.ServiceInternalError]: -1,
   [ErrorType.NotLogin]: -2,
+  [ErrorType.InvalidApiKey]: -3,
   [ErrorType.ImageNotSupport]: 1001,
   [ErrorType.InvalidParams]: 1002,
   [ErrorType.ImageNotFound]: 1003,
   [ErrorType.ImageNotUploaded]: 1004,
   [ErrorType.AlbumNotFound]: 1005,
+  [ErrorType.Forbidden]: 1006,
+  [ErrorType.ApiKeyNotFound]: 1007,
   [ErrorType.STSError]: 2001,
   [ErrorType.DBError]: 3001,
   [ErrorType.S3Error]: 4001,
@@ -44,6 +53,9 @@ const unexpectedErrorMsg =
 
 export const ErrorMsg = {
   [ErrorType.NotLogin]: 'Login required',
+  [ErrorType.InvalidApiKey]: 'Invalid, expired, or revoked API key',
+  [ErrorType.Forbidden]: 'Insufficient API key scope',
+  [ErrorType.ApiKeyNotFound]: 'Requested API key is not found',
   [ErrorType.ServiceInternalError]: unexpectedErrorMsg,
   [ErrorType.ImageNotSupport]: 'This imageType is not supported',
   [ErrorType.ImageNotFound]: 'Requested image is not found',
