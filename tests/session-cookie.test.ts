@@ -22,7 +22,7 @@ test('getSessionCookieKey falls back to the default cookie name', () => {
   delete process.env.SESSION_COOKIE_KEY;
 
   try {
-    assert.equal(getSessionCookieKey(), 'delbertbeta-s-sso');
+    assert.equal(getSessionCookieKey(), 'brando_session');
   } finally {
     if (previous === undefined) {
       delete process.env.SESSION_COOKIE_KEY;
