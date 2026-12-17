@@ -1,11 +1,9 @@
 .git
-.gitignore
 .env
-node_modules
+.vscode
+.idea
+.pi
+.agents
 docs
-tests
-dist
-dist/app.js.map
-npm-debug.log*
-pnpm-debug.log*
-.DS_Store
+*.log
+brando-node
