@@ -17,6 +17,8 @@ import (
 const (
 	defaultPage     = 1
 	defaultPageSize = 10
+	photoSelectCols = "id, is_post, title, description, sort, album_id, createdAt, updatedAt"
+	imageSelectCols = "id, sha256, proxied, exif, object_path, live_photo, image_id, createdAt, updatedAt"
 )
 
 type photoInput struct {
@@ -192,8 +194,10 @@ func (s *Server) handleListAlbums(c *gin.Context) {
 	q := applyAlbumPagination(base.Order("date DESC"), c)
 	var albums []model.Album
 	if err := q.Preload("Photos", func(db *gorm.DB) *gorm.DB {
-		return db.Order("sort ASC")
-	}).Preload("Photos.Image").Find(&albums).Error; err != nil {
+		return db.Select(photoSelectCols).Order("sort ASC")
+	}).Preload("Photos.Image", func(db *gorm.DB) *gorm.DB {
+		return db.Select(imageSelectCols)
+	}).Find(&albums).Error; err != nil {
 		errx.Fail(c, errx.ErrDB.WithCause(err))
 		return
 	}
@@ -218,8 +222,10 @@ func (s *Server) handleListAlbumsMeta(c *gin.Context) {
 
 	var albums []model.Album
 	if err := q.Preload("Photos", func(db *gorm.DB) *gorm.DB {
-		return db.Where("is_post = ?", true).Order("sort ASC")
-	}).Preload("Photos.Image").Find(&albums).Error; err != nil {
+		return db.Select(photoSelectCols).Where("is_post = ?", true).Order("sort ASC")
+	}).Preload("Photos.Image", func(db *gorm.DB) *gorm.DB {
+		return db.Select(imageSelectCols)
+	}).Find(&albums).Error; err != nil {
 		errx.Fail(c, errx.ErrDB.WithCause(err))
 		return
 	}
@@ -256,9 +262,11 @@ func (s *Server) handleGetAlbum(c *gin.Context) {
 	var album model.Album
 	err := s.DB.Where("id = ?", albumID).
 		Preload("Photos", func(db *gorm.DB) *gorm.DB {
-			return db.Order("sort ASC")
+			return db.Select(photoSelectCols).Order("sort ASC")
 		}).
-		Preload("Photos.Image").
+		Preload("Photos.Image", func(db *gorm.DB) *gorm.DB {
+			return db.Select(imageSelectCols)
+		}).
 		First(&album).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -280,7 +288,9 @@ func (s *Server) handleUpdateAlbum(c *gin.Context) {
 	}
 
 	var existing model.Album
-	if err := s.DB.Where("id = ?", albumID).Preload("Photos").First(&existing).Error; err != nil {
+	if err := s.DB.Where("id = ?", albumID).Preload("Photos", func(db *gorm.DB) *gorm.DB {
+		return db.Select(photoSelectCols)
+	}).First(&existing).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			errx.Fail(c, errx.ErrAlbumNotFound.WithExtra(albumID))
 		} else {
@@ -356,7 +366,9 @@ func (s *Server) handleDeleteAlbum(c *gin.Context) {
 	}
 
 	var existing model.Album
-	if err := s.DB.Where("id = ?", albumID).Preload("Photos").First(&existing).Error; err != nil {
+	if err := s.DB.Where("id = ?", albumID).Preload("Photos", func(db *gorm.DB) *gorm.DB {
+		return db.Select(photoSelectCols)
+	}).First(&existing).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			errx.Fail(c, errx.ErrAlbumNotFound.WithExtra(albumID))
 		} else {
@@ -398,7 +410,7 @@ func (s *Server) handleAppendAlbumPhotos(c *gin.Context) {
 
 	var existing model.Album
 	if err := s.DB.Where("id = ?", albumID).Preload("Photos", func(db *gorm.DB) *gorm.DB {
-		return db.Order("sort ASC")
+		return db.Select(photoSelectCols).Order("sort ASC")
 	}).First(&existing).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			errx.Fail(c, errx.ErrAlbumNotFound.WithExtra(albumID))

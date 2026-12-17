@@ -80,6 +80,9 @@ func setupTestServer(t *testing.T, oidcIssuer string) (http.Handler, *Server, *s
 	if err := storage.EnsureSchema(db, false); err != nil {
 		t.Fatalf("ensure schema: %v", err)
 	}
+	// Simulate legacy Sequelize shadow columns (`albumId` NULL on photos, `photoId` NULL on images).
+	_ = db.Exec("ALTER TABLE photos ADD COLUMN albumId CHAR(36) NULL").Error
+	_ = db.Exec("ALTER TABLE images ADD COLUMN photoId CHAR(36) NULL").Error
 
 	cfg := &config.Config{
 		Port:             "8088",
