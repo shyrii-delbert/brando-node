@@ -1,83 +1,75 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to coding agents working in this repository.
 
-## Project Overview
+## Common Commands
 
-Brando is a Node.js application for photo and album management, deployed on Tencent Cloud SCF (Serverless Cloud Function). It provides APIs for managing images, albums, and user data with S3 integration for storage and gRPC for authentication.
+- **Build the project**:
+  ```bash
+  go build -o brando-node ./cmd/server
+  ```
+- **Run the application**:
+  ```bash
+  go run ./cmd/server            # Serves HTTP on :8088 (or $PORT)
+  ```
+- **Run tests**:
+  ```bash
+  CGO_ENABLED=0 go test -v ./...
+  ```
+- **Docker build**:
+  ```bash
+  docker build -t brando-node .
+  ```
 
-## Common Development Commands
+## Required Environment Variables
 
-```bash
-# Install dependencies
-pnpm install
+Create a `.env` file in the root directory (compatible with legacy Node `.env`):
+```env
+DB_HOST=127.0.0.1
+DB_USER=brando
+DB_PASS=replace-with-real-password
+DB_NAME=brando
 
-# Build and run locally
-pnpm start
+SECRET_ID=replace-with-s3-access-key
+SECRET_KEY=replace-with-s3-secret-key
+IMAGES_BUCKET_NAME=brando-static
+BUCKET_ENDPOINT=https://example.r2.cloudflarestorage.com
+BUCKET_REGION=auto
+CDN_PREFIX=https://static.example.com/
 
-# Build only (development)
-pnpm build
-
-# Build for production
-pnpm build_prd
-
-# Generate TypeScript from protobuf definitions
-pnpm gen-idl
+OIDC_ISSUER=https://sso.delbertbeta.life
+OIDC_CLIENT_ID=replace-with-oidc-client-id
+OIDC_CLIENT_SECRET=replace-with-oidc-client-secret
+OIDC_REDIRECT_URI=https://brando.delbertbeta.life/api/v1/auth/callback
+SESSION_SECRET=replace-with-at-least-32-char-random-secret
+SESSION_COOKIE_KEY=brando_session
 ```
 
-## Architecture
+Optional environment variables:
+- `PORT`: HTTP listen port (defaults to `8088`).
+- `DB_PORT`: MySQL/MariaDB port if not included in `DB_HOST` (defaults to `3306`).
+- `NODE_ENV=production` or `PROD=1`: Enables Gin release mode, secure cookies, and safe production schema checks (ensures `api_keys` table and `images.live_photo` column without altering legacy tables).
+- `LOG_LEVEL`: Optional `slog` level (`debug`, `info`, `warn`, `error`).
 
-### Core Structure
-- **Entry Point**: `src/app.ts` - Express application setup with middleware, routes, and error handling
-- **Build System**: Uses ESBuild (configured in `config/build.js`) with TypeScript compilation
-- **Database**: MariaDB with Sequelize ORM (`src/db/`)
-- **File Storage**: AWS S3 integration for image storage (`src/utils/s3.ts`)
+## Architecture Overview
 
-### Key Directories
-- `src/routes/` - Express API routes organized by version (v1)
-  - `api/v1/images/` - Image management endpoints
-  - `api/v1/albums/` - Album management endpoints
-  - `api/v1/user/` - User-related endpoints
-- `src/db/models/` - Sequelize database models (Photo, Album, Image, Reaction)
-- `src/middlewares/` - Express middleware (logging, error handling, auth)
-- `src/rpc/` - gRPC client implementations for authentication
-- `src/rpc-gen/` - Auto-generated TypeScript from protobuf definitions
-- `rpc-idl/idl/sso/` - Protobuf definition files for gRPC services
+Photo and album management backend written in Go (migrated 1:1 from Node.js/TypeScript), serving HTTP on `:8088`.
 
-### Database Setup
-- Uses MariaDB with Sequelize ORM
-- Connection details configured via environment variables
-- Auto-sync in development mode (`NODE_ENV !== 'production'`)
-- Models: Photo, Album, Image, Reaction
+### Package Layout
+```text
+cmd/server/main.go             # Entry point (config, slog, MySQL, S3, HTTP, graceful shutdown)
+internal/
+├── auth/                      # HMAC-SHA256 session cookies, OIDC PKCE/userinfo client, AK/SK API keys
+├── config/                    # .env + env var loading, MySQL DSN builder
+├── errx/                      # Business error codes (-1..-3, 1001..1007, 3001, 4001) & JSON helpers
+├── handler/                   # Gin router, CORS, trailing-slash normalization, all /api/v1 & /api/openapi/v1 handlers
+├── media/                     # Embedded watermark.png, magic-byte detection, pure-Go EXIF, Motion Photo extraction, ImageMagick 7 WebP pipeline
+├── model/                     # GORM entities matching legacy Sequelize table/column names (albums, photos, images, api_keys)
+└── storage/                   # MySQL/GORM pool, schema ensure, AWS SDK v2 S3/R2 client
+```
 
-### gRPC Integration
-- Uses Buf for protobuf management
-- Generates TypeScript clients from `.proto` files
-- SSO authentication service integration
-- Configuration in `buf.yaml` and `buf.gen.yaml`
-
-### Environment Configuration
-- Environment variables loaded via `dotenv` in `src/env.ts`
-- Required: DB_HOST, DB_NAME, DB_USER, DB_PASS, S3 credentials
-- Default timezone set to Asia/Shanghai
-
-## Development Notes
-
-### Build Process
-- ESBuild bundles the application for Node.js platform
-- External dependencies: pg, sqlite3, tedious, pg-hstore, sharp (not bundled)
-- Source maps enabled for debugging
-- Production builds include minification
-
-### TypeScript Path Aliases
-- Uses `$` prefix for absolute imports (e.g., `$db/models/index.ts`)
-- Path mapping configured in tsconfig.json
-
-### Dependencies
-- **Core**: Express.js with TypeScript
-- **Database**: Sequelize with MariaDB driver
-- **File Processing**: Sharp for image processing, Multer for uploads
-- **Storage**: AWS SDK v2 for S3 integration
-- **RPC**: @grpc/grpc-js with bufbuild protobuf
-- **Logging**: log4js
-- **Image Metadata**: exifr for EXIF data extraction
+### Compatibility Guarantees
+- **Database**: Preserves exact Sequelize table/column names (`albums`, `photos`, `images`, `api_keys`, camelCase `createdAt`/`updatedAt`, `photos.album_id`, `images.image_id` -> `photos.id`).
+- **Session Cookies**: `<base64url(JSON)>.<base64url(HMAC-SHA256)>` signed with `SESSION_SECRET`, byte-for-byte compatible with legacy Node.js sessions.
+- **API Contract**: Preserves `{ "code": 0, "data": ... }` and `{ "code": <int>, "data": { "msg": "..." } }` envelopes, trailing-slash routes without 307 redirects, and OpenAPI 3.1.0 spec at `/api/openapi/v1/openapi.json`.
+- **Image Processing**: Static Go binary (`CGO_ENABLED=0`) shelling out to ImageMagick 7 (`magick`) for auto-orient, embedded Lanczos watermark compositing, and multi-resolution WebP output (`origin` ≤ 2560px + `480p`/`720p`/`1080p`).

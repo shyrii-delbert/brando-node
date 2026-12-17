@@ -1,19 +1,19 @@
-FROM node:20-slim AS build
+FROM golang:1.27-alpine AS builder
 WORKDIR /app
-RUN corepack enable
-COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
-COPY . .
-RUN pnpm build_prd
 
-FROM node:20-slim AS deps
-WORKDIR /app
-RUN npm i sharp@0.33.5 --no-save --no-package-lock \
-  && npm cache clean --force
+COPY go.mod go.sum ./
+RUN go mod download
 
-FROM gcr.io/distroless/nodejs20-debian12
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=build /app/dist/app.js ./app.js
-COPY --from=build /app/dist/assets ./dist/assets
-CMD ["app.js"]
+COPY cmd ./cmd
+COPY internal ./internal
+
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /brando-node ./cmd/server
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata imagemagick imagemagick-jpeg imagemagick-webp imagemagick-heic
+
+COPY --from=builder /brando-node /brando-node
+
+EXPOSE 8088
+
+CMD ["/brando-node"]
