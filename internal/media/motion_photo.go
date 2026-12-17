@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bytes"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,7 +32,16 @@ func ParseMotionPhoto(buf []byte) *MotionPhotoInfo {
 	ts := parseMotionTimestamp(xmp)
 
 	if item := parseContainerVideo(xmp); item != nil {
-		return extractFromTail(buf, item.length, item.padding, item.mime, ts)
+		if mp := extractFromTail(buf, item.length, item.padding, item.mime, ts); mp != nil {
+			if hasISOFTYP(mp.VideoBytes) {
+				return mp
+			}
+			// Fallback: walk Container:Directory sequentially from Primary JPEG EOI (handles trailing vendor blocks).
+			if alt := extractContainerVideoForward(buf, xmp, item.mime, ts); alt != nil {
+				return alt
+			}
+			return mp
+		}
 	}
 
 	if m := reAttrMicroOffset.FindStringSubmatch(xmp); len(m) == 2 {
@@ -107,6 +117,54 @@ func extractFromTail(buf []byte, length, padding int, mime string, ts *int64) *M
 		Extension:               ext,
 		PresentationTimestampUs: ts,
 	}
+}
+
+func hasISOFTYP(b []byte) bool {
+	return len(b) >= 8 && bytes.Equal(b[4:8], []byte("ftyp"))
+}
+
+func extractContainerVideoForward(buf []byte, xmp, mime string, ts *int64) *MotionPhotoInfo {
+	primary := scanJPEG(buf, 0)
+	if primary == nil || primary.endPos <= 0 {
+		return nil
+	}
+	items := reContainerItem.FindAllString(xmp, -1)
+	cursor := primary.endPos
+	for i, item := range items {
+		semantic := matchFirst(reAttrSemantic, item)
+		mimeVal := matchFirst(reAttrMIME, item)
+		padding, _ := strconv.Atoi(matchFirst(reAttrPadding, item))
+		if padding < 0 {
+			padding = 0
+		}
+		if i == 0 || strings.EqualFold(semantic, "Primary") {
+			cursor += padding
+			continue
+		}
+		length, ok := parsePositiveInt(matchFirst(reAttrLength, item))
+		if !ok {
+			return nil
+		}
+		if strings.HasPrefix(mimeVal, "video/") && (semantic == "" || reSemanticVideo.MatchString(semantic)) {
+			if cursor >= 0 && cursor+length <= len(buf) && hasISOFTYP(buf[cursor:cursor+length]) {
+				ext := "mp4"
+				if mime == "video/quicktime" {
+					ext = "mov"
+				}
+				video := make([]byte, length)
+				copy(video, buf[cursor:cursor+length])
+				return &MotionPhotoInfo{
+					VideoBytes:              video,
+					MIME:                    mime,
+					Extension:               ext,
+					PresentationTimestampUs: ts,
+				}
+			}
+			return nil
+		}
+		cursor += length + padding
+	}
+	return nil
 }
 
 func matchFirst(re *regexp.Regexp, s string) string {

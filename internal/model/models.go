@@ -94,6 +94,30 @@ func (l *LivePhoto) Scan(src any) error {
 	return json.Unmarshal(raw, l)
 }
 
+type HDRInfo struct {
+	Format   string  `json:"format"`
+	Headroom float64 `json:"headroom,omitempty"`
+}
+
+func (h *HDRInfo) Value() (driver.Value, error) {
+	if h == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(h)
+	if err != nil {
+		return nil, err
+	}
+	return string(b), nil
+}
+
+func (h *HDRInfo) Scan(src any) error {
+	raw, ok := unwrapJSONBytes(src)
+	if !ok {
+		return nil
+	}
+	return json.Unmarshal(raw, h)
+}
+
 func unwrapJSONBytes(src any) ([]byte, bool) {
 	if src == nil {
 		return nil, false
@@ -192,6 +216,7 @@ type Image struct {
 	Exif       JSONObject `gorm:"column:exif;type:json" json:"exif"`
 	ObjectPath *string    `gorm:"column:object_path;type:varchar(255);not null" json:"objectPath"`
 	LivePhoto  *LivePhoto `gorm:"column:live_photo;type:json" json:"livePhoto,omitempty"`
+	HDR        *HDRInfo   `gorm:"column:hdr;type:json" json:"hdr,omitempty"`
 	// ImageID is the legacy Sequelize FK column on `images` referencing `photos.id`.
 	ImageID   *string    `gorm:"column:image_id;type:char(36);index" json:"-"`
 	CreatedAt *time.Time `gorm:"column:createdAt;autoCreateTime" json:"createdAt"`

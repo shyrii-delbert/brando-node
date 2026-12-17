@@ -68,7 +68,7 @@ func NewRouter(s *Server) http.Handler {
 
 		apiV1.GET("/user", s.requireSession(), s.handleGetUser)
 
-		apiV1.POST("/images", s.requireSession(), s.handleUploadImage(false))
+		apiV1.POST("/images", s.requireSession(), s.handleUploadImage(true))
 
 		albums := apiV1.Group("/albums")
 		albums.GET("", s.requireSession(), s.handleListAlbums)

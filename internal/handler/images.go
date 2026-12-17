@@ -163,6 +163,7 @@ func (s *Server) handleUploadImage(includeImage bool) gin.HandlerFunc {
 			ObjectPath: model.StrPtr(objectPaths["origin"]),
 			Exif:       exifObj,
 			LivePhoto:  livePhoto,
+			HDR:        procRes.HDR,
 			Proxied:    proxied,
 		}
 		if err := s.DB.Create(&imgRecord).Error; err != nil {

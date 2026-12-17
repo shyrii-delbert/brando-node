@@ -95,7 +95,7 @@ func buildOpenAPISpec(serverOrigin string) gin.H {
 				"post": gin.H{
 					"operationId": "uploadImage",
 					"summary":     "Upload an image or Live/Motion Photo (scope: albums:write)",
-					"description": "Uploads a photo via multipart/form-data (field name: image). Supports jpg, jpeg, png, webp, bmp, gif, heic, heif. Automatically extracts EXIF and embedded Live/Motion Photo video if present, and deduplicates by SHA-256.",
+					"description": "Uploads a photo via multipart/form-data (field name: image). Supports jpg, jpeg, png, webp, bmp, gif, heic, heif (including Ultra HDR JPEG and Live/Motion Photos). Automatically extracts EXIF, preserves HDR gain maps as dual-metadata Ultra HDR JPEG for origin/1080p, extracts embedded Live/Motion Photo video if present, and deduplicates by SHA-256.",
 					"requestBody": gin.H{
 						"required": true,
 						"content": gin.H{

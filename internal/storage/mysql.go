@@ -55,5 +55,11 @@ func EnsureSchema(db *gorm.DB, prod bool) error {
 		}
 		slog.Info("added live_photo column to images table")
 	}
+	if db.Migrator().HasTable(&model.Image{}) && !db.Migrator().HasColumn(&model.Image{}, "hdr") {
+		if err := db.Migrator().AddColumn(&model.Image{}, "HDR"); err != nil {
+			return fmt.Errorf("add images.hdr column: %w", err)
+		}
+		slog.Info("added hdr column to images table")
+	}
 	return nil
 }

@@ -40,4 +40,15 @@ func TestLegacyJSONScanners(t *testing.T) {
 	if lp.VideoPath != "live-photos/1.mp4" {
 		t.Fatalf("unexpected LivePhoto: %+v", lp)
 	}
+
+	var hdr HDRInfo
+	if err := hdr.Scan(nil); err != nil {
+		t.Fatalf("HDRInfo nil scan failed: %v", err)
+	}
+	if err := hdr.Scan(`"{\"format\":\"ultrahdr\",\"headroom\":4.93}"`); err != nil {
+		t.Fatalf("HDRInfo double-encoded scan failed: %v", err)
+	}
+	if hdr.Format != "ultrahdr" || hdr.Headroom != 4.93 {
+		t.Fatalf("unexpected HDRInfo: %+v", hdr)
+	}
 }
