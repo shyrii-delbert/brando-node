@@ -24,6 +24,7 @@ import (
 	"github.com/shyrii-delbert/brando-node/internal/auth"
 	"github.com/shyrii-delbert/brando-node/internal/config"
 	"github.com/shyrii-delbert/brando-node/internal/media"
+	"github.com/shyrii-delbert/brando-node/internal/model"
 	"github.com/shyrii-delbert/brando-node/internal/storage"
 )
 
@@ -63,6 +64,7 @@ func (stubMedia) Process(_ context.Context, _, baseName string) (*media.ProcessR
 			{Level: "720p", Filename: baseName + "_720p.webp", ContentType: "image/webp", Data: webpStub},
 			{Level: "1080p", Filename: baseName + "_1080p.webp", ContentType: "image/webp", Data: webpStub},
 		},
+		HDR: &model.HDRInfo{Format: "ultrahdr", Headroom: 2.5},
 	}, nil
 }
 
@@ -341,6 +343,13 @@ func TestImagesAlbumsAndOpenAPIFullFlow(t *testing.T) {
 		t.Fatalf("missing albumId: %s", w.Body.String())
 	}
 
+	// GET /api/v1/albums/:albumId (public) — must include hdr metadata from imageSelectCols
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/albums/"+albumID, nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"format":"ultrahdr"`) {
+		t.Fatalf("GET /albums/:id missing hdr = %d %s", w.Code, w.Body.String())
+	}
+
 	// GET /api/v1/albums/meta (public)
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/albums/meta", nil))
@@ -377,7 +386,7 @@ func TestImagesAlbumsAndOpenAPIFullFlow(t *testing.T) {
 	listReq.Header.Set("Authorization", basicAuth)
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, listReq)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"total":1`) {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"total":1`) || !strings.Contains(w.Body.String(), `"format":"ultrahdr"`) {
 		t.Fatalf("OpenAPI list albums = %d %s", w.Code, w.Body.String())
 	}
 

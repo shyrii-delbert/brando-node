@@ -18,7 +18,7 @@ const (
 	defaultPage     = 1
 	defaultPageSize = 10
 	photoSelectCols = "id, is_post, title, description, sort, album_id, createdAt, updatedAt"
-	imageSelectCols = "id, sha256, proxied, exif, object_path, live_photo, image_id, createdAt, updatedAt"
+	imageSelectCols = "id, sha256, proxied, exif, object_path, live_photo, hdr, image_id, createdAt, updatedAt"
 )
 
 type photoInput struct {
