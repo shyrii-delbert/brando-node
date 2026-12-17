@@ -80,19 +80,19 @@ func (s *Server) serializeAlbum(album model.Album) albumResponse {
 		}
 		photos = append(photos, photoResponse{
 			ID:          p.ID,
-			Title:       p.Title,
-			Description: p.Description,
-			IsPost:      p.IsPost,
+			Title:       model.StrVal(p.Title),
+			Description: model.StrVal(p.Description),
+			IsPost:      model.BoolVal(p.IsPost),
 			Image:       imgPtr,
 		})
 	}
 	return albumResponse{
 		ID:        album.ID,
-		Date:      album.Date,
-		MainArea:  album.MainArea,
-		SubArea:   album.SubArea,
-		CreatedAt: album.CreatedAt,
-		UpdatedAt: album.UpdatedAt,
+		Date:      model.TimeVal(album.Date),
+		MainArea:  model.StrVal(album.MainArea),
+		SubArea:   model.StrVal(album.SubArea),
+		CreatedAt: model.TimeVal(album.CreatedAt),
+		UpdatedAt: model.TimeVal(album.UpdatedAt),
 		Photos:    photos,
 	}
 }
@@ -144,9 +144,9 @@ func (s *Server) handleCreateAlbum(c *gin.Context) {
 
 	album := model.Album{
 		ID:       uuid.NewString(),
-		Date:     parsedDate,
-		MainArea: *req.MainArea,
-		SubArea:  *req.SubArea,
+		Date:     model.TimePtr(parsedDate),
+		MainArea: model.StrPtr(*req.MainArea),
+		SubArea:  model.StrPtr(*req.SubArea),
 	}
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
@@ -156,10 +156,10 @@ func (s *Server) handleCreateAlbum(c *gin.Context) {
 		for i, p := range req.Photos {
 			photo := model.Photo{
 				ID:          uuid.NewString(),
-				Title:       *p.Title,
-				Description: *p.Description,
-				IsPost:      *p.IsPost,
-				Sort:        i,
+				Title:       model.StrPtr(*p.Title),
+				Description: model.StrPtr(*p.Description),
+				IsPost:      model.BoolPtr(*p.IsPost),
+				Sort:        model.IntPtr(i),
 				AlbumID:     &album.ID,
 			}
 			if err := tx.Create(&photo).Error; err != nil {
@@ -229,16 +229,16 @@ func (s *Server) handleListAlbumsMeta(c *gin.Context) {
 		poster := albumMetaPoster{Proxied: model.ProxiedMap{}}
 		if len(a.Photos) > 0 && a.Photos[0].Image != nil {
 			ser := s.serializeImage(*a.Photos[0].Image)
-			poster.ObjectPath = ser.ObjectPath
+			poster.ObjectPath = model.StrVal(ser.ObjectPath)
 			poster.Proxied = ser.Proxied
 		}
 		out = append(out, albumMetaResponse{
 			ID:        a.ID,
-			Date:      a.Date,
-			MainArea:  a.MainArea,
-			SubArea:   a.SubArea,
-			CreatedAt: a.CreatedAt,
-			UpdatedAt: a.UpdatedAt,
+			Date:      model.TimeVal(a.Date),
+			MainArea:  model.StrVal(a.MainArea),
+			SubArea:   model.StrVal(a.SubArea),
+			CreatedAt: model.TimeVal(a.CreatedAt),
+			UpdatedAt: model.TimeVal(a.UpdatedAt),
 			Poster:    poster,
 		})
 	}
@@ -325,10 +325,10 @@ func (s *Server) handleUpdateAlbum(c *gin.Context) {
 		for i, p := range req.Photos {
 			photo := model.Photo{
 				ID:          uuid.NewString(),
-				Title:       *p.Title,
-				Description: *p.Description,
-				IsPost:      *p.IsPost,
-				Sort:        i,
+				Title:       model.StrPtr(*p.Title),
+				Description: model.StrPtr(*p.Description),
+				IsPost:      model.BoolPtr(*p.IsPost),
+				Sort:        model.IntPtr(i),
 				AlbumID:     &albumID,
 			}
 			if err := tx.Create(&photo).Error; err != nil {
@@ -436,8 +436,8 @@ func (s *Server) handleAppendAlbumPhotos(c *gin.Context) {
 
 	baseSort := -1
 	for _, p := range existing.Photos {
-		if p.Sort > baseSort {
-			baseSort = p.Sort
+		if sv := model.IntVal(p.Sort); sv > baseSort {
+			baseSort = sv
 		}
 	}
 
@@ -458,10 +458,10 @@ func (s *Server) handleAppendAlbumPhotos(c *gin.Context) {
 			}
 			photo := model.Photo{
 				ID:          uuid.NewString(),
-				Title:       *p.Title,
-				Description: desc,
-				IsPost:      isPost,
-				Sort:        baseSort + 1 + i,
+				Title:       model.StrPtr(*p.Title),
+				Description: model.StrPtr(desc),
+				IsPost:      model.BoolPtr(isPost),
+				Sort:        model.IntPtr(baseSort + 1 + i),
 				AlbumID:     &albumID,
 			}
 			if err := tx.Create(&photo).Error; err != nil {

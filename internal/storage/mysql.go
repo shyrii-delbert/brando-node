@@ -43,6 +43,12 @@ func EnsureSchema(db *gorm.DB, prod bool) error {
 		}
 		slog.Info("created api_keys table")
 	}
+	if db.Migrator().HasTable(&model.Photo{}) && !db.Migrator().HasColumn(&model.Photo{}, "sort") {
+		if err := db.Migrator().AddColumn(&model.Photo{}, "Sort"); err != nil {
+			return fmt.Errorf("add photos.sort column: %w", err)
+		}
+		slog.Info("added sort column to photos table")
+	}
 	if db.Migrator().HasTable(&model.Image{}) && !db.Migrator().HasColumn(&model.Image{}, "live_photo") {
 		if err := db.Migrator().AddColumn(&model.Image{}, "LivePhoto"); err != nil {
 			return fmt.Errorf("add images.live_photo column: %w", err)

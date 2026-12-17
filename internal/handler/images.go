@@ -160,7 +160,7 @@ func (s *Server) handleUploadImage(includeImage bool) gin.HandlerFunc {
 		imgRecord := model.Image{
 			ID:         imageID,
 			SHA256:     &shaHex,
-			ObjectPath: objectPaths["origin"],
+			ObjectPath: model.StrPtr(objectPaths["origin"]),
 			Exif:       exifObj,
 			LivePhoto:  livePhoto,
 			Proxied:    proxied,
@@ -180,7 +180,7 @@ func (s *Server) handleUploadImage(includeImage bool) gin.HandlerFunc {
 
 func (s *Server) serializeImage(img model.Image) model.Image {
 	out := img
-	out.ObjectPath = s.Cfg.CDNURL(img.ObjectPath)
+	out.ObjectPath = model.StrPtr(s.Cfg.CDNURL(model.StrVal(img.ObjectPath)))
 	proxied := make(model.ProxiedMap, len(img.Proxied))
 	for k, v := range img.Proxied {
 		if v != "" {
