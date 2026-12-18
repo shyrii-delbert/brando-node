@@ -55,6 +55,20 @@ func EnsureSchema(db *gorm.DB, prod bool) error {
 		}
 		slog.Info("added live_photo column to images table")
 	}
+	if db.Migrator().HasTable(&model.Album{}) {
+		for _, col := range [][2]string{
+			{"unified_caption", "UnifiedCaption"},
+			{"caption_title", "CaptionTitle"},
+			{"caption_description", "CaptionDescription"},
+		} {
+			if !db.Migrator().HasColumn(&model.Album{}, col[0]) {
+				if err := db.Migrator().AddColumn(&model.Album{}, col[1]); err != nil {
+					return fmt.Errorf("add albums.%s column: %w", col[0], err)
+				}
+				slog.Info("added column to albums table", "column", col[0])
+			}
+		}
+	}
 	if db.Migrator().HasTable(&model.Image{}) && !db.Migrator().HasColumn(&model.Image{}, "hdr") {
 		if err := db.Migrator().AddColumn(&model.Image{}, "HDR"); err != nil {
 			return fmt.Errorf("add images.hdr column: %w", err)

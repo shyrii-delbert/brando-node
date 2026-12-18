@@ -446,3 +446,84 @@ func TestImagesAlbumsAndOpenAPIFullFlow(t *testing.T) {
 		t.Fatalf("delete album = %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestUnifiedCaptionAlbumFlow(t *testing.T) {
+	h, srv, _ := setupTestServer(t, "")
+	cookie := makeSessionCookie(t, srv.Cfg, auth.User{ID: 7, Username: "admin"})
+
+	w := uploadMultipart(t, h, "/api/v1/images/", makeSamplePNG(t, 10), cookie, nil)
+	var img1 struct {
+		Data struct {
+			ImageID string `json:"imageId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &img1)
+
+	w = uploadMultipart(t, h, "/api/v1/images/", makeSamplePNG(t, 11), cookie, nil)
+	var img2 struct {
+		Data struct {
+			ImageID string `json:"imageId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &img2)
+
+	// Create unified caption album without per-photo title/description
+	body := `{"mainArea":"京都","subArea":"岚山","date":"2026-11-01T00:00:00.000Z","unifiedCaption":true,"captionTitle":"秋日竹林","captionDescription":"整本相册的统一叙事","photos":[{"imageId":"` + img1.Data.ImageID + `","isPost":true}]}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/albums/", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("create unified album failed: %d %s", w.Code, w.Body.String())
+	}
+	var created struct {
+		Data struct {
+			AlbumID string `json:"albumId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &created)
+
+	// Append photo without title on unified album should succeed
+	akReq := httptest.NewRequest(http.MethodPost, "/api/v1/api-keys", strings.NewReader(`{"name":"bot","scopes":["albums:write"]}`))
+	akReq.Header.Set("Content-Type", "application/json")
+	akReq.AddCookie(cookie)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, akReq)
+	var keyRes struct {
+		Data struct {
+			APIKey auth.APIKeyItem `json:"api_key"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &keyRes)
+
+	appendReq := httptest.NewRequest(http.MethodPost, "/api/openapi/v1/albums/"+created.Data.AlbumID+"/photos", strings.NewReader(`{"photos":[{"imageId":"`+img2.Data.ImageID+`"}]}`))
+	appendReq.Header.Set("Content-Type", "application/json")
+	appendReq.Header.Set("X-Access-Key", keyRes.Data.APIKey.AccessKey)
+	appendReq.Header.Set("X-Secret-Key", keyRes.Data.APIKey.SecretKey)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, appendReq)
+	if w.Code != http.StatusOK {
+		t.Fatalf("append photo to unified album failed: %d %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"unifiedCaption":true`) || !strings.Contains(w.Body.String(), `"captionTitle":"秋日竹林"`) {
+		t.Fatalf("missing unified caption fields: %s", w.Body.String())
+	}
+
+	// Update album to switch off unifiedCaption
+	updBody := `{"mainArea":"京都","subArea":"岚山","date":"2026-11-01T00:00:00.000Z","unifiedCaption":false,"captionTitle":"秋日竹林","captionDescription":"整本相册的统一叙事","photos":[{"imageId":"` + img1.Data.ImageID + `","title":"图1","description":"","isPost":true}]}`
+	updReq := httptest.NewRequest(http.MethodPut, "/api/v1/albums/"+created.Data.AlbumID, strings.NewReader(updBody))
+	updReq.Header.Set("Content-Type", "application/json")
+	updReq.AddCookie(cookie)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, updReq)
+	if w.Code != http.StatusOK {
+		t.Fatalf("update album failed: %d %s", w.Code, w.Body.String())
+	}
+
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/albums/"+created.Data.AlbumID, nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"unifiedCaption":false`) {
+		t.Fatalf("expected unifiedCaption=false after update: %d %s", w.Code, w.Body.String())
+	}
+}

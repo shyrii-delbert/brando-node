@@ -29,10 +29,13 @@ type photoInput struct {
 }
 
 type albumWriteReq struct {
-	MainArea *string      `json:"mainArea"`
-	SubArea  *string      `json:"subArea"`
-	Date     *string      `json:"date"`
-	Photos   []photoInput `json:"photos"`
+	MainArea           *string      `json:"mainArea"`
+	SubArea            *string      `json:"subArea"`
+	Date               *string      `json:"date"`
+	UnifiedCaption     *bool        `json:"unifiedCaption"`
+	CaptionTitle       *string      `json:"captionTitle"`
+	CaptionDescription *string      `json:"captionDescription"`
+	Photos             []photoInput `json:"photos"`
 }
 
 type appendPhotosReq struct {
@@ -48,13 +51,16 @@ type photoResponse struct {
 }
 
 type albumResponse struct {
-	ID        string          `json:"id"`
-	Date      time.Time       `json:"date"`
-	MainArea  string          `json:"mainArea"`
-	SubArea   string          `json:"subArea"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt time.Time       `json:"updatedAt"`
-	Photos    []photoResponse `json:"photos"`
+	ID                 string          `json:"id"`
+	Date               time.Time       `json:"date"`
+	MainArea           string          `json:"mainArea"`
+	SubArea            string          `json:"subArea"`
+	UnifiedCaption     bool            `json:"unifiedCaption"`
+	CaptionTitle       string          `json:"captionTitle"`
+	CaptionDescription string          `json:"captionDescription"`
+	CreatedAt          time.Time       `json:"createdAt"`
+	UpdatedAt          time.Time       `json:"updatedAt"`
+	Photos             []photoResponse `json:"photos"`
 }
 
 type albumMetaPoster struct {
@@ -89,13 +95,16 @@ func (s *Server) serializeAlbum(album model.Album) albumResponse {
 		})
 	}
 	return albumResponse{
-		ID:        album.ID,
-		Date:      model.TimeVal(album.Date),
-		MainArea:  model.StrVal(album.MainArea),
-		SubArea:   model.StrVal(album.SubArea),
-		CreatedAt: model.TimeVal(album.CreatedAt),
-		UpdatedAt: model.TimeVal(album.UpdatedAt),
-		Photos:    photos,
+		ID:                 album.ID,
+		Date:               model.TimeVal(album.Date),
+		MainArea:           model.StrVal(album.MainArea),
+		SubArea:            model.StrVal(album.SubArea),
+		UnifiedCaption:     model.BoolVal(album.UnifiedCaption),
+		CaptionTitle:       model.StrVal(album.CaptionTitle),
+		CaptionDescription: model.StrVal(album.CaptionDescription),
+		CreatedAt:          model.TimeVal(album.CreatedAt),
+		UpdatedAt:          model.TimeVal(album.UpdatedAt),
+		Photos:             photos,
 	}
 }
 
@@ -108,10 +117,11 @@ func (s *Server) validateAlbumWrite(req albumWriteReq) (time.Time, []string, *er
 		return time.Time{}, nil, errx.ErrInvalidParams.WithExtra("invalid date: " + *req.Date)
 	}
 
+	unified := model.BoolVal(req.UnifiedCaption)
 	imageIDs := make([]string, 0, len(req.Photos))
 	hasPost := false
 	for _, p := range req.Photos {
-		if p.ImageID == nil || p.Title == nil || p.Description == nil || p.IsPost == nil {
+		if p.ImageID == nil || p.IsPost == nil || (!unified && (p.Title == nil || p.Description == nil)) {
 			return time.Time{}, nil, errx.ErrInvalidParams
 		}
 		if *p.IsPost {
@@ -145,10 +155,13 @@ func (s *Server) handleCreateAlbum(c *gin.Context) {
 	}
 
 	album := model.Album{
-		ID:       uuid.NewString(),
-		Date:     model.TimePtr(parsedDate),
-		MainArea: model.StrPtr(*req.MainArea),
-		SubArea:  model.StrPtr(*req.SubArea),
+		ID:                 uuid.NewString(),
+		Date:               model.TimePtr(parsedDate),
+		MainArea:           model.StrPtr(*req.MainArea),
+		SubArea:            model.StrPtr(*req.SubArea),
+		UnifiedCaption:     model.BoolPtr(model.BoolVal(req.UnifiedCaption)),
+		CaptionTitle:       model.StrPtr(model.StrVal(req.CaptionTitle)),
+		CaptionDescription: model.StrPtr(model.StrVal(req.CaptionDescription)),
 	}
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
@@ -158,8 +171,8 @@ func (s *Server) handleCreateAlbum(c *gin.Context) {
 		for i, p := range req.Photos {
 			photo := model.Photo{
 				ID:          uuid.NewString(),
-				Title:       model.StrPtr(*p.Title),
-				Description: model.StrPtr(*p.Description),
+				Title:       model.StrPtr(model.StrVal(p.Title)),
+				Description: model.StrPtr(model.StrVal(p.Description)),
 				IsPost:      model.BoolPtr(*p.IsPost),
 				Sort:        model.IntPtr(i),
 				AlbumID:     &album.ID,
@@ -311,11 +324,21 @@ func (s *Server) handleUpdateAlbum(c *gin.Context) {
 	}
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.Album{}).Where("id = ?", albumID).Updates(map[string]any{
+		updates := map[string]any{
 			"sub_area":  *req.SubArea,
 			"main_area": *req.MainArea,
 			"date":      parsedDate,
-		}).Error; err != nil {
+		}
+		if req.UnifiedCaption != nil {
+			updates["unified_caption"] = *req.UnifiedCaption
+		}
+		if req.CaptionTitle != nil {
+			updates["caption_title"] = *req.CaptionTitle
+		}
+		if req.CaptionDescription != nil {
+			updates["caption_description"] = *req.CaptionDescription
+		}
+		if err := tx.Model(&model.Album{}).Where("id = ?", albumID).Updates(updates).Error; err != nil {
 			return err
 		}
 
@@ -335,8 +358,8 @@ func (s *Server) handleUpdateAlbum(c *gin.Context) {
 		for i, p := range req.Photos {
 			photo := model.Photo{
 				ID:          uuid.NewString(),
-				Title:       model.StrPtr(*p.Title),
-				Description: model.StrPtr(*p.Description),
+				Title:       model.StrPtr(model.StrVal(p.Title)),
+				Description: model.StrPtr(model.StrVal(p.Description)),
 				IsPost:      model.BoolPtr(*p.IsPost),
 				Sort:        model.IntPtr(i),
 				AlbumID:     &albumID,
@@ -420,10 +443,11 @@ func (s *Server) handleAppendAlbumPhotos(c *gin.Context) {
 		return
 	}
 
+	unified := model.BoolVal(existing.UnifiedCaption)
 	newHasPost := false
 	imageIDs := make([]string, 0, len(req.Photos))
 	for _, p := range req.Photos {
-		if p.ImageID == nil || p.Title == nil {
+		if p.ImageID == nil || (!unified && p.Title == nil) {
 			errx.Fail(c, errx.ErrInvalidParams)
 			return
 		}
@@ -470,7 +494,7 @@ func (s *Server) handleAppendAlbumPhotos(c *gin.Context) {
 			}
 			photo := model.Photo{
 				ID:          uuid.NewString(),
-				Title:       model.StrPtr(*p.Title),
+				Title:       model.StrPtr(model.StrVal(p.Title)),
 				Description: model.StrPtr(desc),
 				IsPost:      model.BoolPtr(isPost),
 				Sort:        model.IntPtr(baseSort + 1 + i),

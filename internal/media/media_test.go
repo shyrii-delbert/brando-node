@@ -17,17 +17,35 @@ func TestFormatters(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	i := func(v int) *int { return &v }
 
-	if got := *ConvertEvString(f(0.33333333)); got != "+0.3 ev" {
+	if got := *ConvertEvString(f(0.33333333)); got != "+1/3 ev" {
 		t.Fatalf("ConvertEvString(+0.33) = %q", got)
 	}
-	if got := *ConvertEvString(f(0)); got != "0.0 ev" {
+	if got := *ConvertEvString(f(0.66666666)); got != "+2/3 ev" {
+		t.Fatalf("ConvertEvString(+0.67) = %q", got)
+	}
+	if got := *ConvertEvString(f(-1.33333333)); got != "-1 1/3 ev" {
+		t.Fatalf("ConvertEvString(-1.33) = %q", got)
+	}
+	if got := *ConvertEvString(f(0.5)); got != "+1/2 ev" {
+		t.Fatalf("ConvertEvString(+0.5) = %q", got)
+	}
+	if got := *ConvertEvString(f(0)); got != "0 ev" {
 		t.Fatalf("ConvertEvString(0) = %q", got)
 	}
-	if got := *ConvertEvString(f(-1)); got != "-1.0 ev" {
+	if got := *ConvertEvString(f(-1)); got != "-1 ev" {
 		t.Fatalf("ConvertEvString(-1) = %q", got)
 	}
 	if got := *ConvertExposureTime(f(0.008)); got != "1/125s" {
 		t.Fatalf("ConvertExposureTime(0.008) = %q", got)
+	}
+	if got := *ConvertExposureTime(f(0.5)); got != "1/2s" {
+		t.Fatalf("ConvertExposureTime(0.5) = %q", got)
+	}
+	if got := *ConvertExposureTime(f(0.6)); got != "0.6s" {
+		t.Fatalf("ConvertExposureTime(0.6) = %q", got)
+	}
+	if got := *ConvertExposureTime(f(1.5)); got != "1.5s" {
+		t.Fatalf("ConvertExposureTime(1.5) = %q", got)
 	}
 	if got := *ConvertExposureTime(f(2)); got != "2s" {
 		t.Fatalf("ConvertExposureTime(2) = %q", got)
@@ -37,6 +55,12 @@ func TestFormatters(t *testing.T) {
 	}
 	if got := *ConvertFNumber(f(2.8)); got != "ƒ 2.8" {
 		t.Fatalf("ConvertFNumber = %q", got)
+	}
+	if got := *ConvertFNumber(f(1.77999997)); got != "ƒ 1.8" {
+		t.Fatalf("ConvertFNumber(1.77999997) = %q", got)
+	}
+	if got := *ConvertFNumber(f(4.0)); got != "ƒ 4" {
+		t.Fatalf("ConvertFNumber(4.0) = %q", got)
 	}
 	if got := *ConvertISO(i(100)); got != "ISO 100" {
 		t.Fatalf("ConvertISO = %q", got)

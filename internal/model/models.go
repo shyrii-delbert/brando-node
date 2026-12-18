@@ -184,13 +184,16 @@ func TimePtr(v time.Time) *time.Time {
 }
 
 type Album struct {
-	ID        string     `gorm:"column:id;type:char(36);primaryKey" json:"id"`
-	Date      *time.Time `gorm:"column:date;type:datetime" json:"date"`
-	MainArea  *string    `gorm:"column:main_area;type:varchar(255);default:''" json:"mainArea"`
-	SubArea   *string    `gorm:"column:sub_area;type:varchar(255);default:''" json:"subArea"`
-	CreatedAt *time.Time `gorm:"column:createdAt;autoCreateTime" json:"createdAt"`
-	UpdatedAt *time.Time `gorm:"column:updatedAt;autoUpdateTime" json:"updatedAt"`
-	Photos    []Photo    `gorm:"foreignKey:AlbumID;references:ID" json:"photos,omitempty"`
+	ID                 string     `gorm:"column:id;type:char(36);primaryKey" json:"id"`
+	Date               *time.Time `gorm:"column:date;type:datetime" json:"date"`
+	MainArea           *string    `gorm:"column:main_area;type:varchar(255);default:''" json:"mainArea"`
+	SubArea            *string    `gorm:"column:sub_area;type:varchar(255);default:''" json:"subArea"`
+	UnifiedCaption     *bool      `gorm:"column:unified_caption;type:tinyint(1);default:0" json:"unifiedCaption"`
+	CaptionTitle       *string    `gorm:"column:caption_title;type:varchar(255);default:''" json:"captionTitle"`
+	CaptionDescription *string    `gorm:"column:caption_description;type:text" json:"captionDescription"`
+	CreatedAt          *time.Time `gorm:"column:createdAt;autoCreateTime" json:"createdAt"`
+	UpdatedAt          *time.Time `gorm:"column:updatedAt;autoUpdateTime" json:"updatedAt"`
+	Photos             []Photo    `gorm:"foreignKey:AlbumID;references:ID" json:"photos,omitempty"`
 }
 
 func (Album) TableName() string { return "albums" }

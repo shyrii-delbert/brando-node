@@ -3,24 +3,60 @@ package media
 import (
 	"fmt"
 	"math"
-	"strconv"
+	"strings"
 )
 
 const ProcessedImageFormat = "webp"
+
+func formatOneDecimalTrimmed(v float64) string {
+	rounded := math.Round(v*10) / 10
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.1f", rounded), "0"), ".")
+}
 
 func ConvertEvString(ev *float64) *string {
 	if ev == nil {
 		return nil
 	}
 	v := *ev
-	if v == 0 {
-		v = 0 // avoid "-0.0 ev"
+	abs := math.Abs(v)
+	if abs < 0.05 {
+		s := "0 ev"
+		return &s
 	}
-	prefix := ""
+	sign := "-"
 	if v > 0 {
-		prefix = "+"
+		sign = "+"
 	}
-	s := fmt.Sprintf("%s%.1f ev", prefix, v)
+
+	whole := int(math.Floor(abs))
+	frac := abs - float64(whole)
+	var s string
+	switch {
+	case frac < 0.05:
+		s = fmt.Sprintf("%s%d ev", sign, whole)
+	case 1-frac < 0.05:
+		s = fmt.Sprintf("%s%d ev", sign, whole+1)
+	case math.Abs(frac-1.0/3.0) <= 0.05:
+		if whole > 0 {
+			s = fmt.Sprintf("%s%d 1/3 ev", sign, whole)
+		} else {
+			s = fmt.Sprintf("%s1/3 ev", sign)
+		}
+	case math.Abs(frac-0.5) <= 0.05:
+		if whole > 0 {
+			s = fmt.Sprintf("%s%d 1/2 ev", sign, whole)
+		} else {
+			s = fmt.Sprintf("%s1/2 ev", sign)
+		}
+	case math.Abs(frac-2.0/3.0) <= 0.05:
+		if whole > 0 {
+			s = fmt.Sprintf("%s%d 2/3 ev", sign, whole)
+		} else {
+			s = fmt.Sprintf("%s2/3 ev", sign)
+		}
+	default:
+		s = fmt.Sprintf("%s%s ev", sign, formatOneDecimalTrimmed(abs))
+	}
 	return &s
 }
 
@@ -31,9 +67,15 @@ func ConvertExposureTime(t *float64) *string {
 	v := *t
 	var target string
 	if v < 1 && v > 0 {
-		target = fmt.Sprintf("1/%.0f", 1/v)
+		inv := 1 / v
+		denom := math.Round(inv)
+		if denom >= 2 && (v < 0.35 || math.Abs(inv-denom)/inv < 0.08) {
+			target = fmt.Sprintf("1/%.0f", denom)
+		} else {
+			target = formatOneDecimalTrimmed(v)
+		}
 	} else {
-		target = fmt.Sprintf("%.0f", v)
+		target = formatOneDecimalTrimmed(v)
 	}
 	s := target + "s"
 	return &s
@@ -43,7 +85,7 @@ func ConvertFocalLength(fl *float64) *string {
 	if fl == nil {
 		return nil
 	}
-	s := fmt.Sprintf("%.0f mm", *fl)
+	s := fmt.Sprintf("%.0f mm", math.Round(*fl))
 	return &s
 }
 
@@ -51,7 +93,7 @@ func ConvertFNumber(fn *float64) *string {
 	if fn == nil {
 		return nil
 	}
-	s := "ƒ " + strconv.FormatFloat(*fn, 'f', -1, 64)
+	s := "ƒ " + formatOneDecimalTrimmed(*fn)
 	return &s
 }
 

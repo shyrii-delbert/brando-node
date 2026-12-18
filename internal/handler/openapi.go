@@ -53,20 +53,20 @@ func buildOpenAPISpec(serverOrigin string) gin.H {
 			"schemas": gin.H{
 				"PhotoInput": gin.H{
 					"type":     "object",
-					"required": []string{"imageId", "title", "description", "isPost"},
+					"required": []string{"imageId", "isPost"},
 					"properties": gin.H{
 						"imageId":     gin.H{"type": "string", "description": "Image ID returned by POST /images"},
-						"title":       gin.H{"type": "string", "description": "Photo title"},
-						"description": gin.H{"type": "string", "description": "Photo caption/description (can be empty string)"},
+						"title":       gin.H{"type": "string", "description": "Photo title (required when unifiedCaption is false; optional when unifiedCaption is true)"},
+						"description": gin.H{"type": "string", "description": "Photo caption/description (can be empty string; optional when unifiedCaption is true)"},
 						"isPost":      gin.H{"type": "boolean", "description": "Whether this photo is the album cover (at most one per album)"},
 					},
 				},
 				"AppendPhotoInput": gin.H{
 					"type":     "object",
-					"required": []string{"imageId", "title"},
+					"required": []string{"imageId"},
 					"properties": gin.H{
 						"imageId":     gin.H{"type": "string", "description": "Image ID returned by POST /images"},
-						"title":       gin.H{"type": "string", "description": "Photo title"},
+						"title":       gin.H{"type": "string", "description": "Photo title (required unless the album uses unifiedCaption)"},
 						"description": gin.H{"type": "string", "default": ""},
 						"isPost":      gin.H{"type": "boolean", "default": false, "description": "Set true to replace the album cover with this photo"},
 					},
@@ -75,9 +75,12 @@ func buildOpenAPISpec(serverOrigin string) gin.H {
 					"type":     "object",
 					"required": []string{"mainArea", "subArea", "date", "photos"},
 					"properties": gin.H{
-						"mainArea": gin.H{"type": "string", "example": "深圳"},
-						"subArea":  gin.H{"type": "string", "example": "深圳湾公园"},
-						"date":     gin.H{"type": "string", "format": "date-time", "example": "2026-05-12T00:00:00.000Z"},
+						"mainArea":           gin.H{"type": "string", "example": "深圳"},
+						"subArea":            gin.H{"type": "string", "example": "深圳湾公园"},
+						"date":               gin.H{"type": "string", "format": "date-time", "example": "2026-05-12T00:00:00.000Z"},
+						"unifiedCaption":     gin.H{"type": "boolean", "default": false, "description": "When true, the album displays a single shared captionTitle/captionDescription across all photos"},
+						"captionTitle":       gin.H{"type": "string", "default": "", "description": "Unified primary caption used when unifiedCaption is true"},
+						"captionDescription": gin.H{"type": "string", "default": "", "description": "Unified secondary caption used when unifiedCaption is true"},
 						"photos": gin.H{
 							"type":  "array",
 							"items": gin.H{"$ref": "#/components/schemas/PhotoInput"},
